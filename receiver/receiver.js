@@ -55,7 +55,7 @@
   }
   function report(a, override) {
     if (!a.seq) return;
-    send(a,'status',{seq:a.seq,audio:override||mixer.state||'saved'});
+    send(a,'status',{seq:a.seq,audio:override||mixer.state||'saved',cuts:mixer.cuts||0,why:mixer.why||''});
   }
   function stop() {
     const old=active;active=null;
@@ -95,6 +95,17 @@
       if (a===active) { a.failed=true;send(a,'lyricsFailed'); }
     } finally { clearTimeout(a.deadline); }
   }
+  // The phone offers the song's seven tracks with the song: {pack, levels, master}. Without them, or
+  // when they aren't ready in time, the song plays its own sound.
+  // A TV that missed the time once gets less of it for the next song.
+  const READY=6000,SHORT=1500;
+  let patience=READY;
+  function offered(data,origin) {
+    const t=data.tracks;
+    if (!t || !t.pack || !Array.isArray(t.levels) || t.levels.length!==7 || !t.levels.every(isLevel) ||
+        !isLevel(t.master)) return null;
+    try { local(t.pack.base,/^\/[0-9a-f]{48}\/$/,origin); return t; } catch (_) { return null; }
+  }
   function load(request) {
     const data=request && request.customData && request.customData.jam;
     let media;
@@ -125,7 +136,19 @@
     stage.set(a.scene);
     if (welcome) welcome.close();
     if (data.mode==='both'||data.mode==='lyrics') lyrics(a,data.timing);
-    return request;
+    const tracks=offered(data,media.origin);
+    if (!tracks || typeof mixer.start!=='function') return request;
+    // The song before this one must not go on while the tracks get ready.
+    if (!video.paused && video.pause) video.pause();
+    let late;
+    const limit=new Promise(done=>{ late=setTimeout(()=>{ patience=SHORT; done(false); },patience); });
+    return Promise.race([mixer.start(tracks.pack,tracks.levels,tracks.master,request.currentTime),limit]).then(ok=>{
+      clearTimeout(late);
+      // Stopped, or another song was chosen meanwhile.
+      if (a!==active) return new caf.messages.ErrorData(caf.messages.ErrorType.LOAD_CANCELLED||caf.messages.ErrorType.LOAD_FAILED);
+      if (ok) patience=READY; else mixer.reset();
+      return request;
+    });
   }
   // Between songs the phone names the next singer and song: {type:'next', singer, title, artist, ms}.
   // It needs no loaded song, carries only display text and never controls playback. 'clear' hides it.

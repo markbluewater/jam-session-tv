@@ -1,10 +1,14 @@
-// The CAF media element remains the transport clock. Only turn down its AAC
-// track when the same song's seven parts can start together on this device.
+// The CAF media element remains the transport clock. A song whose seven tracks the
+// phone offers plays from them from its first second: start() gets the first part
+// ready and the element stays silent. Otherwise the element plays its own AAC track
+// until the first fader move. Once the tracks have taken over they keep the song.
+// The AAC track is the backup when the mixer can't go on.
 (() => {
   'use strict';
   const LANES = 7, SPAN = 15, HANDLE = .2, OVERLAP = .060;
-  const MAX = 16 << 20, LOOKAHEAD = 7;
-  const events = ['pause', 'playing', 'seeking', 'seeked', 'waiting', 'ended',
+  const MAX = 16 << 20, LOOKAHEAD = 7, BLEND = .020;
+  const BRIDGE = 2500, MISSES = 3;
+  const events = ['loadedmetadata', 'pause', 'playing', 'seeking', 'seeked', 'waiting', 'ended',
     'emptied', 'error', 'ratechange', 'volumechange'];
   function check(ok) { if (!ok) throw Error('TV mixer unavailable'); }
   const level = v => Number.isFinite(v) && v >= 0 && v <= 1.5;
@@ -69,6 +73,7 @@
       this.report = callback;
       this.read = reader;
       this.pages = new Map();
+      this.cuts = 0; this.why = '';
       this.listen = e => this.event(e.type);
       events.forEach(e => video.addEventListener(e, this.listen));
     }
@@ -89,11 +94,42 @@
       if (old && old.base === p.base && old.duration === p.duration && old.gain === p.gain) return true;
       this.reset(false);
       this.pack = p;
+      this.cuts = 0; this.why = '';
       this.status('saved', 'Move a fader to mix live on TV.');
       return true;
     }
+    // Call before the song's media loads. The answer comes when the tracks can play from `at`,
+    // or false: then the song has its own sound, as without tracks.
+    start(pack, levels, master, at) {
+      if (!this.configure(pack)) return Promise.resolve(false);
+      const i = Math.floor((Number.isFinite(at) && at > 0 ? at : 0) / SPAN);
+      if (at >= this.pack.duration || i >= this.pack.pages) return Promise.resolve(false);
+      this.answer(false);
+      const ready = new Promise(done => { this.waiting = done; });
+      // The element still holds the previous song. Its events say nothing about this one.
+      this.pending = i;
+      this.owns = true;
+      try { this.hush(true); } catch (_) { this.reset(false); return ready; }
+      if (!this.set(levels, master)) this.reset(false);
+      return ready;
+    }
+    answer(ok) {
+      const done = this.waiting;
+      this.waiting = null;
+      if (done) done(ok);
+    }
+    // Silence the element's own sound, or give it back.
+    hush(on) {
+      if (on) { this.ownsMute = true; this.video.muted = true; check(this.video.muted); }
+      else if (this.ownsMute) { this.ownsMute = false; this.video.muted = false; }
+    }
+    // Every time the sound had to start again within a song, with the reason. The phone shows it.
+    cut(why) {
+      ++this.cuts; this.why = why;
+      this.report(this.state, this.note);
+    }
     graph() {
-      if (this.ctx) return;
+      if (this.ctx && this.ctx.state !== 'closed') return;
       const c = this.ctx = new AudioContext({ latencyHint: 'interactive' });
       this.master = c.createGain();
       const limit = c.createDynamicsCompressor();
@@ -113,7 +149,7 @@
         this.graph();
         this.retain(i);
         this.request(i);
-      } catch (_) { this.resetGraph(); }
+      } catch (_) { this.resetGraph(true); }
     }
     set(levels, master) {
       if (this.disposed || !this.pack || !Array.isArray(levels) || levels.length !== LANES ||
@@ -129,7 +165,9 @@
         }
         // Set the first mix before connecting any sources. A zeroed lead
         // or master must be silent even in the very first audio block.
-        this.faders.forEach((f,i) => { f.gain.value = levels[i]; });
+        // The graph stays open between songs: drop what the last one scheduled.
+        this.faders.forEach((f,i) => { f.gain.cancelScheduledValues(0); f.gain.value = levels[i]; });
+        this.master.gain.cancelScheduledValues(0);
         this.master.gain.value = this.volume * this.video.volume;
         this.armed = true;
         this.status('loading','Preparing seven tracks on TV…');
@@ -149,21 +187,34 @@
     }
     event(name) {
       if (!this.armed) return;
+      if (this.pending !== undefined) {
+        if (name === 'volumechange') { this.keepQuiet(); return; }
+        if (name !== 'loadedmetadata') return;
+        this.pending = undefined;
+      }
       if (name === 'ended' || name === 'emptied' || name === 'error') {
         this.reset(); return;
       }
       if (name === 'waiting' || name === 'seeking' || name === 'pause') {
         this.hold = true;
+        if (this.run && name === 'waiting') this.cut('waiting');
         this.stop();
         this.status('saved', 'Live settings will resume with playback.');
         return;
       }
       if (name === 'playing' || name === 'seeked') this.hold = false;
       if (name === 'volumechange') {
-        if (this.ownsMute && !this.video.muted) { this.fail(); return; }
+        if (!this.keepQuiet()) return;
         move(this.master.gain, this.volume * this.video.volume, this.ctx.currentTime);
       }
       this.sync();
+    }
+    // Something else gave the element its sound back. Both at once would be heard.
+    keepQuiet() {
+      if (!this.ownsMute || this.video.muted) return true;
+      if (this.owns && ++this.unmuted <= 5) { this.hush(true); return true; }
+      this.fail('unmuted');
+      return false;
     }
     retain(index) {
       for (const [i, entry] of this.pages) {
@@ -186,7 +237,10 @@
         clearTimeout(page.timeout);
         this.pages.delete(i);
         page.abort.abort();
-        if (this.armed) this.fail();
+        if (!this.armed) return;
+        // One lost part on a busy Wi-Fi is asked for again. The song goes on meanwhile.
+        if (this.owns && ++this.missed < MISSES) { this.again = performance.now() + 400; return; }
+        this.fail('missing');
       };
       page.timeout = setTimeout(reject, 12000);
       const signal = page.abort.signal;
@@ -197,6 +251,7 @@
         if (this.pages.get(i) !== page) return;
         clearTimeout(page.timeout);
         page.buffers = buffers;
+        this.missed = 0;
         this.sync();
       }).catch(reject);
       return page;
@@ -207,72 +262,99 @@
     }
     follow() {
       const v = this.video, c = this.ctx, p = this.pack, t = v.currentTime;
+      if (this.pending !== undefined) {
+        const first = this.pages.get(this.pending) || this.ask(this.pending);
+        if (first && first.buffers && c.state === 'running') this.answer(true);
+        return;
+      }
       if (v.error || v.ended) { this.reset(); return; }
       if (v.playbackRate !== 1 || (Number.isFinite(v.duration) && Math.abs(v.duration-p.duration) > .5)) {
-        this.fail(); return;
+        this.fail('length'); return;
       }
-      if (c.state !== 'running' && this.run) { this.fail(); return; }
+      if (c.state !== 'running' && this.run) { this.fail('output'); return; }
       if (v.paused || this.hold || v.seeking || v.readyState < 3 || !Number.isFinite(t) ||
           t < 0 || t >= p.duration || (v.muted && !this.ownsMute)) {
         this.stop();
         this.status('saved', 'Live settings will resume with playback.');
         return;
       }
-      if (this.ownsMute && !v.muted) { this.fail(); return; }
+      if (!this.keepQuiet()) return;
       const i = Math.floor(t / SPAN);
       this.retain(i);
-      const page = this.request(i);
+      const page = this.ask(i) || {};
       const upcoming = (i + 1) * SPAN - t;
       const now = c.currentTime;
+      let old = null;
       if (this.run) {
         // Some devices report running after losing the audio output. Never
         // leave a progressing TV picture muted against a stopped audio clock.
         if (this.run.tick !== now) {
           this.run.tick = now; this.run.advanced = performance.now();
         } else if (performance.now() - this.run.advanced > 500) {
-          this.fail(); return;
+          this.fail('output'); return;
         }
         const error = Math.abs(t - (now - this.run.zero - this.run.delay));
-        this.run.drift = error > .065 ? this.run.drift + 1 : 0;
-        if (error > .15 || this.run.drift >= 3 || i >= this.run.next) this.stop();
+        this.run.drift = error > .15 ? this.run.drift + 2 : error > .065 ? this.run.drift + 1 : 0;
+        if (i >= this.run.next) { this.stop(); this.cut('late'); }
+        // Out of step: the same tracks start again at the right place, blended over the old ones.
+        else if (this.run.drift >= 3) old = this.run;
       }
       // Never let a frozen video continue its accompaniment indefinitely.
       if (t !== this.last) { this.last = t; this.motion = now; }
       if (now - this.motion > .16) {
+        if (this.run) this.cut('frozen');
         this.stop(); this.status('saved', 'Waiting for video playback.'); return;
       }
       if (!page.buffers || c.state !== 'running') {
-        this.status('loading', 'Preparing seven tracks on TV…'); return;
+        this.status('loading', 'Preparing seven tracks on TV…');
+        // A long wait with a moving picture: the song's own sound until the tracks are here.
+        this.quiet = this.quiet || performance.now();
+        if (this.ownsMute && performance.now() - this.quiet > BRIDGE) this.hush(false);
+        return;
       }
-      const next = i + 1 < p.pages && upcoming < LOOKAHEAD ? this.request(i + 1) : null;
-      if (!this.run) {
+      this.quiet = 0;
+      const early = this.owns && this.run && now - this.run.began > 2;
+      const next = i + 1 < p.pages && (early || upcoming < LOOKAHEAD) ? this.ask(i + 1) : null;
+      if (!this.run || old) {
         // The compressor has a 6 ms lookahead. Advance the buffer offset to
         // match the picture when the first sample reaches the TV speakers.
         const delay = .006 + Math.min(.18, (c.baseLatency || 0) + (c.outputLatency || 0));
         const start = now + .018, from = t + .018 + delay;
-        if (from + .02 >= p.duration || (next && (upcoming < .25 && !next.buffers || from >= (i+1)*SPAN))) {
+        if (from + .02 >= p.duration || (upcoming < LOOKAHEAD && i + 1 < p.pages &&
+            (upcoming < .25 && !(next && next.buffers) || from >= (i+1)*SPAN))) {
+          if (old) return;
           this.status('loading', 'Aligning tracks to video…'); return;
         }
         const run = this.run = { zero:start-from, next:i+1, delay, sources:new Set(), drift:0,
-          tick:now, advanced:performance.now() };
-        this.ownsMute = true;
-        v.muted = true;
-        check(v.muted);
-        this.schedule(run, page, from, true);
+          tick:now, advanced:performance.now(), began:now };
+        if (old) { this.fade(old, start); this.cut('drift'); }
+        else if (!this.ownsMute) {
+          // The element's sound goes when the tracks reach the speakers, not before.
+          run.mute = setTimeout(() => {
+            if (this.run === run) try { this.hush(true); } catch (_) { this.fail('unmuted'); }
+          }, (.018 + delay) * 1000);
+        }
+        this.owns = true;
+        this.schedule(run, page, from, !old, old ? BLEND : OVERLAP);
         this.status('live', 'Live on TV');
       }
       const run = this.run;
       if (next && run && run.next === next.index) {
         const time = run.zero + next.index * SPAN;
         if (time <= c.currentTime + .004) {
-          this.stop(); this.status('loading', 'Realigning tracks to video…');
+          this.stop(); this.cut('late'); this.status('loading', 'Realigning tracks to video…');
         } else if (next.buffers) {
           this.schedule(run, next, next.index * SPAN, false);
           run.next++;
         }
       }
     }
-    schedule(run, page, from, first) {
+    // A part that isn't asked for yet. Not at once after a failure.
+    ask(i) {
+      if (!this.pages.has(i) && this.again && performance.now() < this.again) return null;
+      return this.request(i);
+    }
+    schedule(run, page, from, first, blend = OVERLAP) {
       const c = this.ctx, when = run.zero + from;
       const boundary = (page.index + 1) * SPAN;
       const end = Math.min(boundary + OVERLAP, this.pack.duration);
@@ -284,12 +366,13 @@
         fade.connect(this.faders[i]);
         if (!first) {
           fade.gain.setValueAtTime(0, when);
-          fade.gain.linearRampToValueAtTime(1, when + Math.min(OVERLAP, end-from));
+          fade.gain.linearRampToValueAtTime(1, when + Math.min(blend, end-from));
         }
         if (boundary < end) {
           fade.gain.setValueAtTime(1, run.zero + boundary);
           fade.gain.linearRampToValueAtTime(0, run.zero + end);
         }
+        source.fade = fade;
         run.sources.add(source);
         source.onended = () => {
           source.disconnect(); fade.disconnect(); run.sources.delete(source);
@@ -297,31 +380,50 @@
         source.start(when, from - page.base, end - from);
       }
     }
+    // The old alignment leaves while the new one comes in at `at`.
+    fade(run, at) {
+      clearTimeout(run.mute);
+      for (const src of run.sources) {
+        const gain = src.fade.gain, now = this.ctx.currentTime, value = gain.value;
+        gain.cancelScheduledValues(now);
+        gain.setValueAtTime(value, now);
+        gain.setValueAtTime(value, at);
+        gain.linearRampToValueAtTime(0, at + BLEND);
+        try { src.stop(at + BLEND + .005); } catch (_) {}
+      }
+    }
+    // The tracks keep the song: the element stays silent while they stop for a moment.
     stop() {
       if (this.run) {
+        clearTimeout(this.run.mute);
         for (const src of this.run.sources) {
           src.disconnect();
           try { src.stop(); } catch (_) {}
         }
         this.run = null;
       }
-      if (this.ownsMute) {
-        this.ownsMute = false;
-        this.video.muted = false;
-      }
+      this.quiet = 0;
+      if (this.owns && !this.ownsMute) this.hush(true);
+      if (!this.owns) this.hush(false);
     }
-    resetGraph() {
+    resetGraph(close = false) {
       clearTimeout(this.wake);
       clearInterval(this.timer);
-      this.armed = this.hold = false;
-      this.last = this.motion = undefined;
+      this.armed = this.hold = this.owns = false;
+      this.last = this.motion = this.pending = undefined;
+      this.unmuted = this.missed = this.again = 0;
       this.stop();
       this.retain(-2);
-      if (this.ctx) this.ctx.close().catch(() => {});
-      this.ctx = this.master = this.faders = null;
+      // One sound output for all songs. Only a failed one is replaced.
+      if (this.ctx && close) {
+        this.ctx.close().catch(() => {});
+        this.ctx = this.master = this.faders = null;
+      }
+      this.answer(false);
     }
-    fail() {
-      this.resetGraph();
+    fail(why = 'failed') {
+      this.resetGraph(true);
+      ++this.cuts; this.why = why;
       this.status('error', 'TV is using the saved mix. Move a fader to retry.');
     }
     reset(notify = true) {
@@ -331,7 +433,8 @@
     }
     dispose() {
       this.disposed = true;
-      this.reset(false);
+      this.pack = null;
+      this.resetGraph(true);
       events.forEach(e => this.video.removeEventListener(e, this.listen));
     }
   }
