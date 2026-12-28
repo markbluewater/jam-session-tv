@@ -1,0 +1,208 @@
+// The Google Cast media channel handles play/pause/seek and the current item.
+// Custom requests carry only timing references, session control and gains.
+(() => {
+  'use strict';
+  const NS='urn:x-cast:com.henning.jamsession.stage.v1';
+  const video=document.getElementById('movie');
+  const stage=new JamStage(document.getElementById('stage'));
+  const welcome=window.JamTvWelcome ? new JamTvWelcome(document) : null;
+  const badge=window.JamTvBadge ? new JamTvBadge(document) : null;
+  if (!window.cast || !window.cast.framework) return;
+  const caf=window.cast.framework;
+  const context=caf.CastReceiverContext.getInstance();
+  const manager=context.getPlayerManager();
+  let active=null, inactive, resting, host='';
+  // With nothing loaded for a moment (the TV starts, a song ends or stops), the opening plays.
+  // A new song loads within this moment, so a song change never flashes it.
+  function rest() {
+    if (!welcome) return;
+    clearTimeout(resting);
+    resting=setTimeout(()=>{ if (!active && welcome) welcome.opening(); },1500);
+  }
+  function playback(state) {
+    if (document.body.dataset.playback===state) return;
+    document.body.dataset.playback=state;
+    idle();
+  }
+  // Close after a while without playback: an hour while a phone is connected, so the TV
+  // waits between songs and singers, otherwise 5 minutes idle or 20 minutes paused.
+  function idle(event) {
+    // The party ends with its phone, also in the middle of a song.
+    if (badge && event && event.type===caf.system.EventType.SENDER_DISCONNECTED && event.senderId===host) badge.hide();
+    clearTimeout(inactive);
+    const state=document.body.dataset.playback;
+    if (state==='playing') return;
+    // A sender that has just left can still be listed.
+    const gone=event && event.type===caf.system.EventType.SENDER_DISCONNECTED ? event.senderId : null;
+    let phone=false;
+    try { phone=context.getSenders().some(s=>s.id!==gone); } catch (_) {}
+    // A held next-singer card goes when the last phone leaves.
+    if (!phone && welcome && welcome.next) { welcome.close(); rest(); }
+    inactive=setTimeout(()=>{
+      stop();
+      clearTimeout(inactive);
+      context.stop();
+    },(phone?60:state==='paused'?20:5)*60*1000);
+  }
+  const mixer=new JamTvMixer(video, () => {
+    if (active && !active.changing) report(active);
+  });
+  const isLevel=x=>Number.isFinite(x)&&x>=0&&x<=1.5;
+  function send(a, type, extra) {
+    if (!a || !a.owner || a!==active) return;
+    try { context.sendCustomMessage(NS,a.owner,Object.assign({type,nonce:a.nonce},extra)); }
+    catch (_) {} // A disconnect may race a pending reply.
+  }
+  function report(a, override) {
+    if (!a.seq) return;
+    send(a,'status',{seq:a.seq,audio:override||mixer.state||'saved'});
+  }
+  function stop() {
+    const old=active;active=null;
+    if (old) { old.abort.abort(); clearTimeout(old.deadline); }
+    mixer.reset();stage.clear();
+    playback('idle');
+    rest();
+  }
+  // The HTTPS host supplies only static UI. Each new track chooses a fresh
+  // private phone address and port. No DNS names or alternate URL spellings.
+  function local(url, match, source) {
+    if (typeof url!=='string' || url.length>128) throw Error();
+    const u=new URL(url);
+    if (url!==u.origin+u.pathname || u.protocol!=='http:' || +u.port<1024 ||
+        !match.test(u.pathname) || (source && u.origin!==source)) throw Error();
+    if (!/^(?:10\.|192\.168\.|172\.(?:1[6-9]|2\d|3[01])\.)/.test(u.hostname)||
+        !/^\d+\.\d+\.\d+\.\d+$/.test(u.hostname)) throw Error();
+    return u;
+  }
+  async function lyrics(a,url) {
+    try {
+      local(url,/^\/[0-9a-f]{48}\.json$/,a.origin);
+      a.deadline=setTimeout(()=>a.abort.abort(),10000);
+      // Private IP literals let a runtime with local network access support
+      // classify the request without resolving or contacting a public host.
+      const r=await fetch(url,{mode:'cors',cache:'no-store',credentials:'omit',redirect:'error',
+        referrerPolicy:'no-referrer',signal:a.abort.signal});
+      const length=Number(r.headers.get('content-length'));
+      if (r.status!==200 || r.redirected || (r.url && r.url!==url) ||
+          r.headers.get('content-type')!=='application/json' ||
+          !(length>=2 && length<=2097152)) throw Error();
+      const cues=await r.json();
+      if (a!==active || a.abort.signal.aborted) return;
+      if (!Array.isArray(cues)||!cues.length||cues.length>10000) throw Error();
+      stage.set(Object.assign({},a.scene,{cues}));stage.paint(video.currentTime);
+    } catch (_) {
+      if (a===active) { a.failed=true;send(a,'lyricsFailed'); }
+    } finally { clearTimeout(a.deadline); }
+  }
+  function load(request) {
+    const data=request && request.customData && request.customData.jam;
+    let media;
+    try {
+      if (!data || data.v!==1 || typeof data.nonce!=='string' || !/^[a-f0-9]{32}$/.test(data.nonce) ||
+          !['both','video','lyrics','audio'].includes(data.mode)) throw Error();
+      const item=request.media;
+      media=local(item.contentId,/^\/[0-9a-f]{48}\.(mp4|m4a)$/);
+      const movie=media.pathname.endsWith('.mp4');
+      const type=movie?'video/mp4':'audio/mp4';
+      // CAF may prefer contentUrl over contentId or load tracks/artwork on its
+      // own. JAM sends one progressive file, never an external playlist.
+      if ((item.contentUrl && item.contentUrl!==media.href) ||
+          (item.contentType && item.contentType!==type) ||
+          movie!==(data.mode==='video'||data.mode==='both') ||
+          request.queueData || request.credentials || item.vmapAdsRequest ||
+          (item.breakClips && item.breakClips.length) || (item.tracks && item.tracks.length)) throw Error();
+      item.contentType=type;
+      if (item.metadata) delete item.metadata.images;
+      // Keep the handshake nonce and timing capability out of media status.
+      delete request.customData;
+    } catch (_) {
+      return new caf.messages.ErrorData(caf.messages.ErrorType.LOAD_FAILED);
+    }
+    stop();clearTimeout(resting);
+    const a=active={nonce:data.nonce,owner:'',seq:0,origin:media.origin,abort:new AbortController(),
+      scene:{mode:data.mode,title:String(data.title||'').slice(0,300),artist:String(data.artist||'').slice(0,300)}};
+    stage.set(a.scene);
+    if (welcome) welcome.close();
+    if (data.mode==='both'||data.mode==='lyrics') lyrics(a,data.timing);
+    return request;
+  }
+  // Between songs the phone names the next singer and song: {type:'next', singer, title, artist, ms}.
+  // It needs no loaded song, carries only display text and never controls playback. 'clear' hides it.
+  function announce(d) {
+    if (!welcome) return;
+    if (d.type==='clear') { if (welcome.next) { welcome.close(); rest(); } return; }
+    welcome.upNext(d);
+  }
+  // The party code stays through song changes until the phone takes it off: {type:'party', url, wifi}, or no url to hide it.
+  // The answer tells the phone what the TV really shows.
+  function party(sender,d) {
+    if (!badge) return;
+    const on=d.url ? badge.show(d.url,d.wifi) : (badge.hide(),false);
+    if (on) host=sender;
+    try { context.sendCustomMessage(NS,sender,{type:'party',on}); }
+    catch (_) {} // The phone asks again.
+  }
+  function controls(event) {
+    if (!event.senderId) return;
+    let d=event.data;
+    try {
+      if (typeof d==='string') { if (d.length>4096) return; d=JSON.parse(d); }
+    } catch (_) { return; }
+    if (d && (d.type==='next'||d.type==='clear')) { announce(d); return; }
+    if (d && d.type==='party') { party(event.senderId,d); return; }
+    const a=active;
+    if (!a) return;
+    try {
+      if (!d||d.nonce!==a.nonce||(a.owner&&a.owner!==event.senderId))return;
+      if (d.type==='hello') {
+        a.owner=event.senderId;send(a,'ready');
+        if (a.failed)send(a,'lyricsFailed');
+        return;
+      }
+      if (!a.owner || !Number.isSafeInteger(d.seq) || d.seq<=a.seq ||
+          (d.type!=='warm'&&d.type!=='mix') || !d.pack) return;
+      local(d.pack.base,/^\/[0-9a-f]{48}\/$/,a.origin);
+      if (d.type==='mix' && (!Array.isArray(d.levels)||d.levels.length!==7||
+            !d.levels.every(isLevel)||!isLevel(d.master)))return;
+      a.seq=d.seq;
+      a.changing=true;
+      let ok=mixer.configure(d.pack);
+      if (ok && d.type==='warm')mixer.warm();
+      if (ok && d.type==='mix')ok=mixer.set(d.levels,d.master);
+      report(a,ok?null:'error');
+    } catch (_) { if (a.changing) report(a,'error'); }
+    finally { a.changing=false; }
+  }
+  manager.setMessageInterceptor(caf.messages.MessageType.LOAD,load);
+  // With no explicit PRELOAD interceptor CAF can invoke LOAD early and
+  // replace the current lyrics and mix. Queue management stays on the phone.
+  for (const name of ['PRELOAD','QUEUE_LOAD','QUEUE_INSERT','QUEUE_UPDATE']) {
+    const type=caf.messages.MessageType[name];
+    if (type!==undefined) manager.setMessageInterceptor(type,()=>null);
+  }
+  manager.setMessageInterceptor(caf.messages.MessageType.STOP,request=>{stop();return request;});
+  const options=new caf.CastReceiverOptions();
+  options.customNamespaces={[NS]:caf.system.MessageType.JSON};
+  // idle() decides when to close. The framework's own idle timeout would close sooner.
+  options.disableIdleTimeout=true;
+  for (const name of ['SENDER_CONNECTED','SENDER_DISCONNECTED']) {
+    const type=caf.system.EventType[name];
+    if (type!==undefined) context.addEventListener(type,idle);
+  }
+  context.addEventListener(caf.system.EventType.READY,()=>context.addCustomMessageListener(NS,controls));
+  playback('idle');
+  context.start(options);
+  rest();
+  function draw() {
+    if (active) stage.paint(video.currentTime);
+    requestAnimationFrame(draw);
+  }
+  requestAnimationFrame(draw);
+  video.addEventListener('playing',()=>{if(active) playback('playing');});
+  video.addEventListener('pause',()=>{if(active) playback('paused');});
+  video.addEventListener('waiting',()=>{if(active && !video.paused) playback('idle');});
+  video.addEventListener('ended',stop);
+  video.addEventListener('error',stop);
+  window.addEventListener('pagehide',()=>{stop();clearTimeout(inactive);clearTimeout(resting);mixer.dispose();});
+})();

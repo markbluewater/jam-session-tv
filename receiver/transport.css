@@ -1,0 +1,30 @@
+html,body { margin:0; width:100%; height:100%; overflow:hidden; background:black }
+#movie { position:absolute; top:0; left:0; width:100%; height:100%; object-fit:contain }
+#stage { z-index:2 }
+#notice {
+  position:fixed; bottom:8vh; left:6vw; z-index:4; display:flex;
+  align-items:center; color:#fff9ef; gap:1vw; opacity:1;
+  font:700 1.85vw/1.35 JamDM, sans-serif; text-shadow:0 .08em .35em #000;
+  pointer-events:none; transition:opacity .16s ease-out;
+}
+#notice[data-action=""] { opacity:0 }
+#notice i { display:block; box-sizing:border-box; width:1.16em; height:1.16em; color:#ffda93 }
+#notice[data-action="pause"] i { width:.75em; height:.9em; border-left:.26em solid; border-right:.26em solid }
+#notice[data-action="play"] i { width:0; height:0; border-top:.5em solid transparent; border-bottom:.5em solid transparent; border-left:.78em solid }
+#notice[data-action="load"] i, #notice[data-action="seek"] i {
+  border:.125em solid #ffffff4f; border-top-color:#ffda93; border-radius:100%;
+  animation:spin 900ms infinite linear;
+}
+#notice[data-action="error"] i, #notice[data-action="ready"] i { display:none }
+#elapsed { color:#f6d495; font-variant-numeric:tabular-nums; font-weight:400 }
+#movie,#stage { transition:opacity .4s ease }
+body[data-notice="pause"] #stage,body[data-notice="load"] #stage,body[data-notice="seek"] #stage { opacity:.37 }
+body[data-notice="pause"] #movie,body[data-notice="load"] #movie,body[data-notice="seek"] #movie { opacity:.36 }
+body[data-notice="play"] #notice { bottom:auto; top:7vh; left:auto; right:6vw }
+body[data-playback="idle"] #stage[data-mode="idle"] .jam-brand { animation:drift 90s ease-in-out infinite alternate }
+body[data-playback="idle"] #stage[data-mode="idle"] { animation:shade 60s ease-in-out infinite alternate }
+body[data-playback="paused"] #stage,body[data-playback="paused"] #movie { animation:shade 25s ease-out forwards }
+body[data-playback="paused"] #notice { animation:drift 60s ease-in-out infinite alternate }
+@keyframes spin { to { transform:rotate(360deg) } }
+@keyframes shade { to { opacity:.18 } }
+@keyframes drift { 50% { margin-left:4vw; margin-top:2vh; margin-bottom:2vh } 100% { margin-left:7vw; margin-top:-3vh; margin-bottom:-1vh } }

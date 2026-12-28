@@ -1,0 +1,93 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="referrer" content="no-referrer">
+  <meta name="robots" content="noindex,nofollow">
+  <title>JAM Session · Live TV</title>
+  <link rel="icon" href="brand/JAM-Session-512.png">
+  <link rel="stylesheet" href="stage.css">
+  <link rel="stylesheet" href="transport.css">
+  <link rel="stylesheet" href="welcome.css">
+  <link rel="stylesheet" href="badge.css">
+</head>
+<body>
+  <video id="movie" class="castMediaElement" playsinline crossorigin="anonymous"></video>
+  <div id="stage" class="jam-stage" data-mode="idle" data-view="idle">
+    <div class="jam-brand"><div class="jam-mark" role="img" aria-label="JAM"></div><div class="jam-session">Session</div></div>
+  </div>
+  <div id="welcome" hidden aria-hidden="true">
+   <div class="wl-lounge">
+    <div class="wl-spot" aria-hidden="true">
+     <div class="wl-rig"><div class="wl-plate"><div class="wl-breath"></div></div></div>
+     <div class="wl-rig wl-air">
+      <div class="wl-beam"></div>
+      <div class="wl-motes"><i></i><i></i><i></i><i></i><i></i><i></i></div>
+     </div>
+    </div>
+    <div class="wl-house">
+     <div class="wl-venue"><span>The Henning Room</span></div>
+     <div class="wl-lockup" role="img" aria-label="JAM Session">
+      <svg class="wl-jam" viewBox="0 0 761 216" aria-hidden="true">
+       <defs>
+        <linearGradient id="wlChampagne" gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="8" y2="205"><stop stop-color="#FBE2AE"/><stop offset=".55" stop-color="#EBC98D"/><stop offset="1" stop-color="#DBB478"/></linearGradient>
+        <linearGradient id="wlShine" x1="0" x2="1" y1="0" y2="0"><stop offset="0" stop-color="#FFFAE8" stop-opacity="0"/><stop offset=".5" stop-color="#FFFAE8" stop-opacity=".9"/><stop offset="1" stop-color="#FFFAE8" stop-opacity="0"/></linearGradient>
+        <filter id="wlBloom" x="-40%" y="-40%" width="180%" height="180%"><feGaussianBlur stdDeviation="9" result="soft"/><feMerge><feMergeNode in="soft"/><feMergeNode in="soft"/><feMergeNode in="SourceGraphic"/></feMerge></filter>
+        <clipPath id="wlLetters"><path d="M77 3H201V115C201 173 163 205 100 205C39 205 0 171 0 116H60C61 143 77 154 100 154C127 154 140 140 140 114V54H77Z"/><path d="M179 200L294 2H352L465 200H397L377 165H266L246 200ZM291 120H353L322 63Z"/><path d="M455 200V2H519L608 119L697 2H761V200H699V94L614 200H602L517 94V200Z"/></clipPath>
+       </defs>
+       <g transform="scale(1 1.052)">
+        <g fill="url(#wlChampagne)" fill-rule="evenodd">
+         <path d="M77 3H201V115C201 173 163 205 100 205C39 205 0 171 0 116H60C61 143 77 154 100 154C127 154 140 140 140 114V54H77Z"/>
+         <path d="M179 200L294 2H352L465 200H397L377 165H266L246 200ZM291 120H353L322 63Z"/>
+         <path d="M455 200V2H519L608 119L697 2H761V200H699V94L614 200H602L517 94V200Z"/>
+         <g class="wl-bars"><rect x="580" y="44" width="15" height="34" rx="7.5"/><rect x="600.5" y="27" width="15" height="68" rx="7.5"/><rect x="621" y="44" width="15" height="34" rx="7.5"/></g>
+        </g>
+        <g class="wl-sheen" clip-path="url(#wlLetters)"><rect x="0" y="-30" width="240" height="270" fill="url(#wlShine)"/></g>
+        <g fill="#FFE6B8" fill-rule="evenodd" filter="url(#wlBloom)">
+         <path class="wl-glow wl-g1" d="M77 3H201V115C201 173 163 205 100 205C39 205 0 171 0 116H60C61 143 77 154 100 154C127 154 140 140 140 114V54H77Z"/>
+         <path class="wl-glow wl-g2" d="M179 200L294 2H352L465 200H397L377 165H266L246 200ZM291 120H353L322 63Z"/>
+         <path class="wl-glow wl-g3" d="M455 200V2H519L608 119L697 2H761V200H699V94L614 200H602L517 94V200Z"/>
+        </g>
+       </g>
+      </svg>
+      <svg class="wl-session" viewBox="0 0 761 58" aria-hidden="true"><text x="14" y="53" textLength="733" lengthAdjust="spacing">SESSION</text></svg>
+     </div>
+     <div class="wl-tagline"><span>Our place.</span> <span><em>Your stage.</em></span></div>
+     <div class="wl-next">
+      <div class="wl-label">Up next</div>
+      <div class="wl-who" id="wlWho"></div>
+      <div class="wl-song" id="wlSong"></div>
+      <div class="wl-by" id="wlBy"></div>
+      <div class="wl-time" aria-hidden="true"><i></i></div>
+     </div>
+    </div>
+    <div class="wl-byline"><span class="wl-host">Hosted by</span><span><b class="wl-g1">J</b>amie</span><i class="wl-g2">&amp;</i><span><b class="wl-g3">M</b>ark</span></div>
+   </div>
+  </div>
+  <div id="partyBadge" hidden>
+    <div class="pb-logo"><i role="img" aria-label="JAM"></i><span>Session</span></div>
+    <div class="pb-codes">
+      <div class="pb-step" id="partyBadgeWifi" hidden>
+        <div class="pb-code"><canvas id="partyBadgeWifiCode" role="img" aria-label="QR code to join the Wi-Fi"></canvas></div>
+        <div class="pb-join"><i>1</i>Join the Wi-Fi</div>
+        <div class="pb-hint" id="partyBadgeName"></div>
+      </div>
+      <div class="pb-step">
+        <div class="pb-code"><canvas id="partyBadgeCode" role="img" aria-label="QR code to join the party"></canvas></div>
+        <div class="pb-join"><i class="pb-two">2</i><span id="partyBadgeJoin">Scan to join</span></div>
+        <div class="pb-hint" id="partyBadgeHint">Use this Wi-Fi</div>
+      </div>
+    </div>
+  </div>
+  <div id="notice" role="status" data-action="load"><i></i><span id="action">Starting Live TV</span><span id="elapsed"></span></div>
+  <script src="stage.js"></script>
+  <script src="mixer.js"></script>
+  <script src="transport.js"></script>
+  <script src="welcome.js"></script>
+  <script src="qr.js"></script>
+  <script src="badge.js"></script>
+  <script src="https://www.gstatic.com/cast/sdk/libs/caf_receiver/v3/cast_receiver_framework.js"></script>
+  <script src="receiver.js"></script>
+</body>
+</html>

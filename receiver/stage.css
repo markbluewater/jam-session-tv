@@ -1,0 +1,167 @@
+/* Local artwork and DM Sans are shared with the JAM Session phone player. */
+@font-face {
+  font-family: JamDM;
+  font-weight: 400;
+  src: url(brand/regular.ttf) format('truetype');
+  font-display: swap;
+}
+@font-face {
+  font-family: JamDM;
+  font-weight: 700;
+  src: url(brand/bold.ttf) format('truetype');
+  font-display: swap;
+}
+.jam-stage {
+  position: fixed;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  overflow: hidden;
+  pointer-events: none;
+  color: #fcf9f5;
+  font: 400 2.5vw/1.2 JamDM, sans-serif;
+}
+.jam-stage > div { display: none; }
+.jam-stage[data-mode="idle"],
+.jam-stage[data-mode="lyrics"],
+.jam-stage[data-mode="audio"] {
+  background: #100f10 url(brand/stage.webp) center center / cover no-repeat;
+}
+.jam-stage[data-mode="lyrics"][data-view="sing"]::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  background: linear-gradient(180deg, #0a060447, #0a0604ce 37%, #0a0604cf 62%, #0a060452);
+}
+.jam-stage[data-mode="lyrics"] .jam-brand,
+.jam-stage[data-mode="audio"] .jam-brand,
+.jam-stage[data-mode="idle"] .jam-brand {
+  position: absolute;
+  display: flex;
+  align-items: center;
+  top: 7vh;
+  left: 6vw;
+  color: #efcb8b;
+  font-size: 1.42vw;
+  font-weight: 700;
+  letter-spacing: .2em;
+  text-transform: uppercase;
+}
+.jam-stage .jam-mark {
+  width: 6em;
+  height: 1.704em;
+  margin-right: .66em;
+  background: url(brand/jam.svg) left center / contain no-repeat;
+}
+.jam-stage[data-mode="idle"] .jam-brand {
+  top: 48%;
+  left: 14%;
+  transform: translateY(-50%);
+  flex-direction: column;
+  font-size: 4.9vw;
+}
+.jam-stage[data-mode="idle"] .jam-mark { margin-right: 0; }
+.jam-stage[data-mode="idle"] .jam-session {
+  margin: .6em 0 0 .58em;
+  letter-spacing: .58em;
+  font-size: .52em;
+}
+.jam-stage[data-view="track"] .jam-track {
+  display: block;
+  position: absolute;
+  top: 52%;
+  transform: translateY(-50%);
+  left: 6vw;
+  width: 55vw;
+  word-break: break-word;
+  overflow-wrap: anywhere;
+  text-shadow: 0 .15em .5em #000b;
+}
+.jam-stage .jam-title {
+  font: 700 5.6vw/1.1 JamDM, sans-serif;
+  letter-spacing: -.034em;
+  text-wrap: balance;
+}
+.jam-stage .jam-artist {
+  color: #efcb8b;
+  margin-top: 2.6vh;
+  font-size: 2.65vw;
+  line-height: 1.16;
+}
+.jam-stage .jam-artist:empty { display: none; }
+.jam-stage[data-view="sing"] .jam-verse {
+  position: absolute;
+  display: block;
+  width: 100%;
+  height: 100%;
+  text-align: center;
+  text-shadow: 0 .045em .085em #000, 0 0 .36em #000b;
+}
+.jam-stage .jam-verse > div {
+  position: absolute;
+  left: 6%;
+  width: 88%;
+  word-break: break-word;
+  overflow-wrap: anywhere;
+  text-wrap: balance;
+}
+.jam-stage .jam-line {
+  bottom: 47%;
+  font: 700 5.2vw/1.13 JamDM, sans-serif;
+  letter-spacing: -.024em;
+  color: #fffdf9;
+}
+.jam-stage .lit { color: #efc275; }
+.jam-stage .active { color: #ffdc91; }
+.jam-stage .jam-next,
+.jam-stage .jam-count {
+  top: 57%;
+  font-size: 3.07vw;
+  line-height: 1.16;
+  letter-spacing: -.012em;
+  color: #dcd6d1;
+}
+.jam-stage .jam-count {
+  color: #facf87;
+  font-variant-numeric: tabular-nums;
+  font-weight: 700;
+}
+/* No watermark or caption boxes over the video. The feathered shade fades
+   above the longest two-row line and clears completely during breaks. */
+.jam-stage[data-mode="both"] .jam-verse {
+  background: linear-gradient(180deg, transparent 40%, #0805048f 63%, #080504bb 78%, #080504e0);
+}
+.jam-stage[data-mode="both"] .jam-line {
+  bottom: 17.6%;
+  font-size: 4.35vw;
+}
+.jam-stage[data-mode="both"] .jam-next,
+.jam-stage[data-mode="both"] .jam-count {
+  top: 84.6%;
+  font-size: 2.55vw;
+  color: #f1ede8;
+}
+.jam-stage[data-mode="both"] .jam-count { color: #ffd37e; }
+
+/* A duet: each singer's lines in their own color, with the name above the line being sung.
+   Blue is singer 1, pink is singer 2, gold is both. */
+.jam-stage .jam-line[data-s="1"] { color: #c9e2ff; }
+.jam-stage .jam-line[data-s="2"] { color: #ffd0e2; }
+.jam-stage .jam-line[data-s="3"] { color: #f7e2bb; }
+.jam-stage .jam-line[data-s="1"] .lit, .jam-stage .jam-line.lit[data-s="1"], .jam-stage .jam-line[data-s="1"]::before { color: #5cb3ff; }
+.jam-stage .jam-line[data-s="2"] .lit, .jam-stage .jam-line.lit[data-s="2"], .jam-stage .jam-line[data-s="2"]::before { color: #ff7fb5; }
+.jam-stage .jam-line[data-s="3"] .lit, .jam-stage .jam-line.lit[data-s="3"], .jam-stage .jam-line[data-s="3"]::before { color: #efc275; }
+.jam-stage .jam-line[data-s="1"] .active { color: #9dd2ff; }
+.jam-stage .jam-line[data-s="2"] .active { color: #ffb0d2; }
+.jam-stage .jam-line[data-s="3"] .active { color: #ffdc91; }
+.jam-stage .jam-line[data-who]::before {
+  content: attr(data-who); display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  font-size: 1.7vw; line-height: 1.5; letter-spacing: .14em; text-transform: uppercase;
+}
+.jam-stage .jam-next[data-s="1"] { color: #bcd6f0; }
+.jam-stage .jam-next[data-s="2"] { color: #f0c3d6; }
+.jam-stage .jam-next[data-s="3"] { color: #eeddb9; }
