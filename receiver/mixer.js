@@ -70,7 +70,6 @@
       this.read = reader;
       this.pages = new Map();
       this.listen = e => this.event(e.type);
-      JamTvMixer.current = this;
       events.forEach(e => video.addEventListener(e, this.listen));
     }
     status(state, detail) {
@@ -102,8 +101,6 @@
       limit.attack.value = .002; limit.release.value = .11;
       this.master.connect(limit);
       limit.connect(c.destination);
-      // Measures what the graph sends to the TV's output. It can't tell whether the TV plays it.
-      if (c.createAnalyser) { this.meter = c.createAnalyser(); limit.connect(this.meter); }
       this.faders = Array.from({length:LANES}, () => {
         const f = c.createGain(); f.connect(this.master); return f;
       });
@@ -321,18 +318,7 @@
       this.stop();
       this.retain(-2);
       if (this.ctx) this.ctx.close().catch(() => {});
-      this.ctx = this.master = this.faders = this.meter = null;
-    }
-    probe() {
-      const c = this.ctx;
-      if (!c) return null;
-      let peak = 0;
-      if (this.meter) {
-        const data = new Float32Array(this.meter.fftSize);
-        this.meter.getFloatTimeDomainData(data);
-        for (let i = 0; i < data.length; ++i) peak = Math.max(peak, Math.abs(data[i]));
-      }
-      return { state: c.state, rate: c.sampleRate, peak, latency: (c.baseLatency || 0) + (c.outputLatency || 0) };
+      this.ctx = this.master = this.faders = null;
     }
     fail() {
       this.resetGraph();
