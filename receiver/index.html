@@ -12,12 +12,14 @@
   <link rel="stylesheet" href="air.css">
   <link rel="stylesheet" href="welcome.css">
   <link rel="stylesheet" href="badge.css">
+  <link rel="stylesheet" href="soon.css">
 </head>
 <body>
   <video id="movie" class="castMediaElement" playsinline crossorigin="anonymous"></video>
   <div id="stage" class="jam-stage" data-mode="idle" data-view="idle">
     <div class="jam-brand"><div class="jam-mark" role="img" aria-label="JAM"></div><div class="jam-session">Session</div></div>
   </div>
+  <canvas id="hold" hidden aria-hidden="true"></canvas>
   <div id="welcome" hidden aria-hidden="true">
    <div class="wl-lounge">
     <div class="wl-spot" aria-hidden="true">
@@ -66,6 +68,35 @@
     <div class="wl-byline"><span class="wl-host">Hosted by</span><span><b class="wl-g1">J</b>amie</span><i class="wl-g2">&amp;</i><span><b class="wl-g3">M</b>ark</span></div>
    </div>
   </div>
+  <div id="soon" hidden role="status">
+   <div class="sn-logo" role="img" aria-label="JAM Session">
+    <svg class="sn-jam" viewBox="0 0 761 216" aria-hidden="true">
+     <defs>
+      <linearGradient id="snChampagne" gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="8" y2="205"><stop stop-color="#FBE2AE"/><stop offset=".55" stop-color="#EBC98D"/><stop offset="1" stop-color="#DBB478"/></linearGradient>
+      <linearGradient id="snShine" x1="0" x2="1" y1="0" y2="0"><stop offset="0" stop-color="#FFFAE8" stop-opacity="0"/><stop offset=".5" stop-color="#FFFAE8" stop-opacity=".9"/><stop offset="1" stop-color="#FFFAE8" stop-opacity="0"/></linearGradient>
+      <clipPath id="snLetters"><path d="M77 3H201V115C201 173 163 205 100 205C39 205 0 171 0 116H60C61 143 77 154 100 154C127 154 140 140 140 114V54H77Z"/><path d="M179 200L294 2H352L465 200H397L377 165H266L246 200ZM291 120H353L322 63Z"/><path d="M455 200V2H519L608 119L697 2H761V200H699V94L614 200H602L517 94V200Z"/></clipPath>
+     </defs>
+     <g transform="scale(1 1.052)">
+      <g fill="url(#snChampagne)" fill-rule="evenodd">
+       <path d="M77 3H201V115C201 173 163 205 100 205C39 205 0 171 0 116H60C61 143 77 154 100 154C127 154 140 140 140 114V54H77Z"/>
+       <path d="M179 200L294 2H352L465 200H397L377 165H266L246 200ZM291 120H353L322 63Z"/>
+       <path d="M455 200V2H519L608 119L697 2H761V200H699V94L614 200H602L517 94V200Z"/>
+       <g class="sn-bars"><rect x="580" y="44" width="15" height="34" rx="7.5"/><rect x="600.5" y="27" width="15" height="68" rx="7.5"/><rect x="621" y="44" width="15" height="34" rx="7.5"/></g>
+      </g>
+      <g class="sn-sheen" clip-path="url(#snLetters)"><rect x="0" y="-30" width="240" height="270" fill="url(#snShine)"/></g>
+     </g>
+    </svg>
+    <svg class="sn-session" viewBox="0 0 761 58" aria-hidden="true"><text x="14" y="53" textLength="733" lengthAdjust="spacing">SESSION</text></svg>
+   </div>
+   <div class="sn-rule"></div>
+   <div class="sn-words">
+    <div class="sn-label" id="soonLabel">Up next</div>
+    <div class="sn-who" id="soonWho" dir="auto"></div>
+    <div class="sn-song" id="soonSong" dir="auto"></div>
+    <div class="sn-by" id="soonBy" dir="auto"></div>
+   </div>
+   <div class="sn-time" aria-hidden="true"></div>
+  </div>
   <div id="partyBadge" hidden>
     <div class="pb-logo"><i role="img" aria-label="JAM"></i><span>Session</span></div>
     <div class="pb-codes">
@@ -88,6 +119,7 @@
   <script src="transport.js"></script>
   <script src="air.js"></script>
   <script src="welcome.js"></script>
+  <script src="soon.js"></script>
   <script src="qr.js"></script>
   <script src="badge.js"></script>
   <script src="https://www.gstatic.com/cast/sdk/libs/caf_receiver/v3/cast_receiver_framework.js"></script>

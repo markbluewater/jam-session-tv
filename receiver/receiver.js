@@ -7,17 +7,39 @@
   const stage=new JamStage(document.getElementById('stage'));
   const welcome=window.JamTvWelcome ? new JamTvWelcome(document) : null;
   const badge=window.JamTvBadge ? new JamTvBadge(document) : null;
+  const soon=window.JamTvSoon ? new JamTvSoon(document,video) : null;
   if (!window.cast || !window.cast.framework) return;
   const caf=window.cast.framework;
   const context=caf.CastReceiverContext.getInstance();
   const manager=context.getPlayerManager();
-  let active=null, inactive, resting, host='';
+  let active=null, inactive, resting, between, host='';
   // With nothing loaded for a moment (the TV starts, a song ends or stops), the opening plays.
-  // A new song loads within this moment, so a song change never flashes it.
+  // A new song loads within this moment, so a song change never flashes it. Nor does it play
+  // while the card names the song that comes next.
   function rest() {
     if (!welcome) return;
     clearTimeout(resting);
-    resting=setTimeout(()=>{ if (!active && welcome) welcome.opening(); },1500);
+    resting=setTimeout(()=>{ if (!active && welcome && !(soon && soon.on)) welcome.opening(); },1500);
+  }
+  // Songs without a break. The phone names the next one on a card before the song ends:
+  // {type:'soon', singer, title, artist}, or no title to take the card off. It carries only display
+  // text and never controls playback. When the song ends or is stopped with the card on, the card and
+  // the last picture stay until the next song plays. A song that doesn't come within WAIT is given up.
+  const WAIT=15000;
+  function bridge() {
+    if (!soon || !soon.on) return;
+    soon.keep();
+    clearTimeout(between);
+    between=setTimeout(()=>{
+      if (active && document.body.dataset.playback==='playing') return;
+      unbridge();
+    },WAIT);
+  }
+  function unbridge() {
+    if (!soon) return;
+    clearTimeout(between);
+    soon.hide();soon.release();
+    if (!active) rest();
   }
   function playback(state) {
     if (document.body.dataset.playback===state) return;
@@ -38,6 +60,7 @@
     try { phone=context.getSenders().some(s=>s.id!==gone); } catch (_) {}
     // A held next-singer card goes when the last phone leaves.
     if (!phone && welcome && welcome.next) { welcome.close(); rest(); }
+    if (!phone && soon && (soon.on || soon.holding)) unbridge();
     inactive=setTimeout(()=>{
       stop();
       clearTimeout(inactive);
@@ -154,8 +177,11 @@
     } catch (_) {
       return new caf.messages.ErrorData(caf.messages.ErrorType.LOAD_FAILED);
     }
+    // The song the card names: the card and the last picture stay until it plays. Any other song takes them off.
+    const named=!!soon && soon.on && soon.title===JamTvSoon.title(data.title);
+    if (named) bridge(); else unbridge();
     stop();clearTimeout(resting);songs++;
-    const a=active={nonce:data.nonce,owner:'',seq:0,origin:media.origin,abort:new AbortController(),
+    const a=active={nonce:data.nonce,owner:'',seq:0,origin:media.origin,abort:new AbortController(),named,
       scene:{mode:data.mode,title:String(data.title||'').slice(0,300),artist:String(data.artist||'').slice(0,300)}};
     stage.set(a.scene);
     if (welcome) welcome.close();
@@ -182,9 +208,16 @@
   // Between songs the phone names the next singer and song: {type:'next', singer, title, artist, ms}.
   // It needs no loaded song, carries only display text and never controls playback. 'clear' hides it.
   function announce(d) {
+    if (d.type==='soon') {
+      if (!soon) return;
+      // Not over the full-screen card of a phone that takes a break between songs.
+      if (!(welcome && welcome.next) && soon.show(d)) return;
+      unbridge();
+      return;
+    }
     if (!welcome) return;
     if (d.type==='clear') { if (welcome.next) { welcome.close(); rest(); } return; }
-    welcome.upNext(d);
+    if (welcome.upNext(d)) unbridge();
   }
   // The party code stays through song changes until the phone takes it off: {type:'party', url, wifi}, or no url to hide it.
   // The answer tells the phone what the TV really shows.
@@ -201,7 +234,7 @@
     try {
       if (typeof d==='string') { if (d.length>4096) return; d=JSON.parse(d); }
     } catch (_) { return; }
-    if (d && (d.type==='next'||d.type==='clear')) { announce(d); return; }
+    if (d && (d.type==='next'||d.type==='clear'||d.type==='soon')) { announce(d); return; }
     if (d && d.type==='party') { party(event.senderId,d); return; }
     const a=active;
     if (!a) return;
@@ -234,7 +267,7 @@
     const type=caf.messages.MessageType[name];
     if (type!==undefined) manager.setMessageInterceptor(type,()=>null);
   }
-  manager.setMessageInterceptor(caf.messages.MessageType.STOP,request=>{stop();return request;});
+  manager.setMessageInterceptor(caf.messages.MessageType.STOP,request=>{bridge();stop();return request;});
   const options=new caf.CastReceiverOptions();
   options.customNamespaces={[NS]:caf.system.MessageType.JSON};
   // idle() decides when to close. The framework's own idle timeout would close sooner.
@@ -253,10 +286,15 @@
     requestAnimationFrame(draw);
   }
   requestAnimationFrame(draw);
-  video.addEventListener('playing',()=>{if(active) playback('playing');});
+  video.addEventListener('playing',()=>{
+    if (!active) return;
+    playback('playing');
+    // The picture of the song before makes way for this one's.
+    if (soon) { soon.release(); if (active.named) { active.named=false; clearTimeout(between); soon.land(); } }
+  });
   video.addEventListener('pause',()=>{if(active) playback('paused');});
   video.addEventListener('waiting',()=>{if(active && !video.paused) playback('idle');});
-  video.addEventListener('ended',stop);
+  video.addEventListener('ended',()=>{bridge();stop();});
   video.addEventListener('error',stop);
-  window.addEventListener('pagehide',()=>{memo('closed');stop();clearTimeout(inactive);clearTimeout(resting);mixer.dispose();});
+  window.addEventListener('pagehide',()=>{memo('closed');stop();clearTimeout(inactive);clearTimeout(resting);clearTimeout(between);mixer.dispose();});
 })();

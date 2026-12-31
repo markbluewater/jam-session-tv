@@ -1,0 +1,74 @@
+/* Songs without a break: the next singer and song on a card in the top left corner, over the picture,
+   and the last picture of the song before, kept until the next one's is there.
+   The card is the party code's twin (badge.css) with the opening's logo (welcome.css). */
+#hold { position:fixed; top:0; left:0; width:100%; height:100%; z-index:2; object-fit:contain; background:#000;
+  pointer-events:none; filter:brightness(.8); animation:snDim .9s ease-out both; transition:opacity .5s ease }
+#hold[hidden] { display:none }
+#hold.leaving { opacity:0 }
+@keyframes snDim { from { filter:brightness(1) } }
+/* The last picture says the song is over. "Loading song" over it would say the same twice. */
+body[data-hold] #notice { opacity:0 }
+/* The card says that the song plays. The short Play notice would land on it when the party code has the other corner. */
+body[data-soon] #notice[data-action="play"] { opacity:0 }
+/* The card carries the logo, so the small one in the corner and the large one of the empty stage step aside. */
+body[data-soon] #stage .jam-brand { visibility:hidden }
+
+#soon { position:fixed; top:5.5vh; left:3.6vw; z-index:4; box-sizing:border-box; pointer-events:none; max-width:58vw;
+  display:flex; align-items:center; font-family:JamDM, sans-serif; color:#fbf5ec;
+  padding:1.9vh 3vh 1.9vh 2.4vh; border-radius:2.5vh; overflow:hidden;
+  background:linear-gradient(155deg,#2b2119f2,#120e0cf5 62%); border:.16vh solid #e9c78a73;
+  box-shadow:0 1.1vh 3.4vh #000000a6, 0 0 0 .5vh #0f0c0b59 }
+#soon[hidden] { display:none }
+#soon svg { display:block; overflow:visible }
+.sn-logo { flex:none; width:13.5vh; filter:drop-shadow(0 .2vh .9vh #09080a99) }
+.sn-jam,.sn-session { width:100% }
+.sn-session { margin-top:5% }
+.sn-session text { font:700 72px JamDM, sans-serif; fill:#ecca8f }
+.sn-bars rect { transform-box:fill-box; transform-origin:50% 100% }
+.sn-sheen rect { transform:translateX(-340px) skewX(-14deg) }
+.sn-rule { flex:none; align-self:stretch; width:.16vh; margin:.3vh 2.4vh; background:linear-gradient(180deg,transparent,#daaf6e,transparent); transform-origin:50% 50% }
+.sn-words { min-width:0; display:flex; flex-direction:column; align-items:flex-start; text-align:left }
+.sn-label { font-size:1.55vh; font-weight:700; letter-spacing:.26em; text-transform:uppercase; color:#d9b47a }
+.sn-who { font:italic 400 4.7vh/1.14 JamLora, Georgia, serif; color:#f6d9a6; margin-top:.1em; text-shadow:0 .2vh 1.4vh #000 }
+.sn-song { font-size:2.9vh; font-weight:700; line-height:1.2; margin-top:.5vh }
+.sn-by { font-size:2.15vh; line-height:1.25; color:#c9c4bd; margin-top:.25vh }
+/* Without a singer the song is the large line. */
+.sn-who:empty + .sn-song { font-size:3.7vh; margin-top:.35vh }
+.sn-who,.sn-song,.sn-by { max-width:100%; white-space:nowrap; overflow:hidden; text-overflow:ellipsis }
+.sn-who:empty,.sn-by:empty { display:none }
+/* Once the song plays, a line along the bottom runs out with the card's time. */
+.sn-time { position:absolute; left:0; right:0; bottom:0; height:.35vh; background:linear-gradient(90deg,#e2bb7c,#f6daaa);
+  transform-origin:0 50%; transform:scaleX(0) }
+
+/* Motion. .run brings the card in, .landed marks the song's start, .leaving takes it out the way it came. */
+#soon.run { animation:snIn .75s cubic-bezier(.16,1,.3,1) both }
+#soon.run::before { content:''; position:absolute; top:0; right:0; bottom:0; left:0; border-radius:inherit;
+  box-shadow:inset 0 0 3.4vh .2vh #efcb8b8c; opacity:0; animation:snGlow 1.7s ease-out .3s both }
+#soon.leaving { animation:snOut .5s cubic-bezier(.5,0,.75,.2) both }
+#soon.run .sn-logo { animation:snRise .7s cubic-bezier(.2,.8,.2,1) .2s both }
+#soon.run .sn-rule { animation:snRule .7s cubic-bezier(.3,.7,.2,1) .35s both }
+#soon.run .sn-label { animation:snRise .6s ease-out .45s both }
+#soon.run .sn-who { animation:snRise .6s ease-out .55s both }
+#soon.run .sn-song { animation:snRise .6s ease-out .65s both }
+#soon.run .sn-by { animation:snRise .6s ease-out .75s both }
+#soon.run .sn-sheen rect { animation:snSheen 1.2s ease-in-out .9s both, snSweep 9s cubic-bezier(.35,.15,.65,.85) 4s infinite }
+#soon.run .sn-bars rect:nth-child(1) { animation:snBarsIn .5s ease-out .5s both, snEqA 1.7s ease-in-out 1s infinite }
+#soon.run .sn-bars rect:nth-child(2) { animation:snBarsIn .5s ease-out .57s both, snEqB 1.3s ease-in-out 1.05s infinite }
+#soon.run .sn-bars rect:nth-child(3) { animation:snBarsIn .5s ease-out .64s both, snEqC 1.9s ease-in-out 1.1s infinite }
+#soon.landed .sn-label { animation:snFlash 1.1s ease-out both }
+#soon.landed .sn-time { animation:snDrain 7s linear both }
+#soon.landed::before { animation:snGlow 1.4s ease-out both }
+@keyframes snIn { from { opacity:0; transform:translateX(-6vw) scale(.94) } }
+@keyframes snOut { to { opacity:0; transform:translateX(-6vw) scale(.96) } }
+@keyframes snGlow { 0% { opacity:0 } 30% { opacity:1 } 100% { opacity:0 } }
+@keyframes snRise { from { opacity:0; transform:translateY(1.2vh) } }
+@keyframes snRule { from { opacity:0; transform:scaleY(0) } }
+@keyframes snSheen { from { transform:translateX(-340px) skewX(-14deg) } to { transform:translateX(1100px) skewX(-14deg) } }
+@keyframes snSweep { 0% { transform:translateX(-340px) skewX(-14deg) } 33%,100% { transform:translateX(1100px) skewX(-14deg) } }
+@keyframes snBarsIn { from { transform:scaleY(.15) } }
+@keyframes snEqA { 0%,100% { transform:scaleY(1) } 30% { transform:scaleY(1.45) } 62% { transform:scaleY(.7) } }
+@keyframes snEqB { 0%,100% { transform:scaleY(1) } 40% { transform:scaleY(.72) } 75% { transform:scaleY(1.22) } }
+@keyframes snEqC { 0%,100% { transform:scaleY(1) } 25% { transform:scaleY(.68) } 58% { transform:scaleY(1.38) } }
+@keyframes snFlash { 0% { color:#fff3d6; text-shadow:0 0 1vh #ffce82f2 } 100% { color:#d9b47a; text-shadow:none } }
+@keyframes snDrain { from { transform:scaleX(1) } to { transform:scaleX(0) } }
+@media (prefers-reduced-motion:reduce) { #soon,#soon *,#soon::before,#hold { animation:none!important } }
