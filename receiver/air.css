@@ -1,0 +1,56 @@
+/* Light from the lamp, the lights in the background and dust, on the stage picture. From the Desktop TV screen.
+   The box that holds them has the picture's own shape, so every place is a part of the picture. */
+.tvRay {
+  position: absolute; left: 70.25%; top: -17.4%; width: 50%; height: 125%; transform-origin: 50% 0; mix-blend-mode: screen; opacity: .3;
+  background: conic-gradient(from calc(180deg - var(--w)) at 50% 0, #ffc67a00 0deg, #ffc67a5c var(--w), #ffc67a00 calc(2 * var(--w)));
+  -webkit-mask: linear-gradient(#000 20%, #0009 55%, #0000 94%); mask: linear-gradient(#000 20%, #0009 55%, #0000 94%);
+}
+.tvRay:nth-child(1) { --w: 8deg; rotate: 38deg; animation: tvRayA 13s ease-in-out infinite; }
+.tvRay:nth-child(2) { --w: 5deg; rotate: 53deg; animation: tvRayB 17s ease-in-out -6s infinite; }
+.tvRay:nth-child(3) { --w: 4.5deg; rotate: 24deg; animation: tvRayA 21s ease-in-out -11s infinite; }
+/* The lamp and the lights in the background glow a little, each in its own time. */
+.tvGlow i { position: absolute; aspect-ratio: 1; translate: -50% -50%; border-radius: 50%; mix-blend-mode: screen; opacity: .1; background: radial-gradient(circle, #ff9a3ca6 0, #ff8a2a4d 40%, #ff7d1a00 68%); }
+.tvGlow i:nth-child(1) { left: 50.4%; top: 86.5%; width: 3.6%; animation: tvWander 11s ease-in-out -3s infinite; }
+.tvGlow i:nth-child(2) { left: 54%; top: 84.6%; width: 3.8%; animation: tvWander 8.5s ease-in-out -6s infinite; }
+.tvGlow i:nth-child(3) { left: 66.4%; top: 79.3%; width: 3.8%; animation: tvWander 10s ease-in-out -1s infinite; }
+.tvGlow i:nth-child(4) { left: 79.3%; top: 78.1%; width: 4%; animation: tvWander 9s ease-in-out -5s infinite; }
+.tvGlow i:nth-child(5) { left: 94.3%; top: 63.9%; width: 4%; animation: tvWander 12s ease-in-out -8s infinite; }
+.tvGlow i:nth-child(6) { left: 88.7%; top: 70.8%; width: 4.2%; animation: tvWander 10.5s ease-in-out -2s infinite; }
+.tvGlow i:nth-child(7) { left: 98.3%; top: 69.7%; width: 4%; animation: tvWander 8s ease-in-out -4s infinite; }
+.tvGlow i:nth-child(8) { left: 63.6%; top: 83.9%; width: 3.8%; animation: tvShimmer 5.5s ease-in-out -1s infinite; }
+.tvGlow i:nth-child(9) { left: 84.6%; top: 81.9%; width: 3.4%; animation: tvShimmer 4.7s ease-in-out -3s infinite; }
+.tvGlow i:nth-child(10) { left: 88%; top: 83.5%; width: 2.8%; animation: tvShimmer 3.9s ease-in-out -2s infinite; }
+.tvGlow i:nth-child(11) { left: 90.5%; top: 90%; width: 3.2%; animation: tvShimmer 4.3s ease-in-out -.5s infinite; }
+.tvGlow i:nth-child(12) { left: 96.2%; top: 77.8%; width: 14%; animation: tvShimmer 7.5s ease-in-out -4s infinite; }
+/* The finest dust is drawn by air.js. */
+#tvAir { position: absolute; left: 30%; top: 0; width: 70%; height: 100%; }
+.tvDust { position: absolute; inset: 0; opacity: .42; }
+.tvDust i { position: absolute; width: var(--s); height: var(--s); border-radius: 50%; opacity: 0; background: radial-gradient(circle, #ffe9c2d9 0, #ffdca566 38%, #ffd69a00 70%); animation: tvFloatA 20s linear infinite; }
+.tvDust i:nth-child(3n+2) { animation-name: tvFloatB; }
+.tvDust i:nth-child(3n) { animation-name: tvFloatC; }
+.tvDust i:nth-child(1) { left: 92%; top: 12%; --s: .55vh; animation-duration: 19s; animation-delay: -2s; }
+.tvDust i:nth-child(2) { left: 84%; top: 20%; --s: .4vh; animation-duration: 24s; animation-delay: -9s; }
+.tvDust i:nth-child(3) { left: 77%; top: 9%; --s: .65vh; animation-duration: 27s; animation-delay: -14s; }
+.tvDust i:nth-child(4) { left: 88%; top: 34%; --s: .4vh; animation-duration: 21s; animation-delay: -5s; }
+.tvDust i:nth-child(5) { left: 70%; top: 16%; --s: .5vh; animation-duration: 23s; animation-delay: -17s; }
+.tvDust i:nth-child(6) { left: 63%; top: 28%; --s: .4vh; animation-duration: 29s; animation-delay: -21s; }
+.tvDust i:nth-child(7) { left: 95%; top: 46%; --s: .5vh; animation-duration: 22s; animation-delay: -12s; }
+.tvDust i:nth-child(8) { left: 58%; top: 40%; --s: .55vh; animation-duration: 26s; animation-delay: -3s; }
+.tvDust i:nth-child(9) { left: 90%; top: 58%; --s: .4vh; animation-duration: 25s; animation-delay: -19s; }
+.tvDust i:nth-child(10) { left: 52%; top: 52%; --s: .45vh; animation-duration: 28s; animation-delay: -8s; }
+.tvDust i:nth-child(11) { left: 61%; top: 58%; --s: .6vh; animation-duration: 30s; animation-delay: -24s; }
+.tvDust i:nth-child(12) { left: 81%; top: 4%; --s: .4vh; animation-duration: 20s; animation-delay: -16s; }
+.tvDust i:nth-child(13) { left: 66%; top: 10%; --s: 1.1vh; animation-duration: 34s; animation-delay: -10s; }
+.tvDust i:nth-child(14) { left: 86%; top: 48%; --s: .95vh; animation-duration: 38s; animation-delay: -27s; }
+.tvDust i:nth-child(15) { left: 55%; top: 30%; --s: 1vh; animation-duration: 36s; animation-delay: -18s; }
+@keyframes tvRayA { 0%, 100% { opacity: .3; transform: rotate(-1.6deg); } 50% { opacity: .85; transform: rotate(1.8deg); } }
+@keyframes tvRayB { 0%, 100% { opacity: .75; transform: rotate(1.5deg); } 45% { opacity: .18; transform: rotate(-2deg); } }
+@keyframes tvWander { 0%, 100% { opacity: .08; transform: translate(0, 0) scale(.94); } 30% { opacity: .38; transform: translate(.25vh, -.3vh) scale(1.02); } 60% { opacity: .62; transform: translate(-.25vh, -.12vh) scale(1.08); } }
+@keyframes tvShimmer { 0%, 100% { opacity: .08; } 22% { opacity: .34; } 40% { opacity: .16; } 68% { opacity: .46; } }
+@keyframes tvFloatA { 0% { opacity: 0; transform: translate(0, 0); } 15% { opacity: .9; } 50% { transform: translate(-3vh, 6vh); } 85% { opacity: .7; } 100% { opacity: 0; transform: translate(-1vh, 14vh); } }
+@keyframes tvFloatB { 0% { opacity: 0; transform: translate(0, 0); } 15% { opacity: .8; } 50% { transform: translate(3.5vh, 4vh); } 85% { opacity: .8; } 100% { opacity: 0; transform: translate(1.5vh, 11vh); } }
+@keyframes tvFloatC { 0% { opacity: 0; transform: translate(0, 0); } 20% { opacity: .75; } 50% { transform: translate(-4vh, -2vh); } 80% { opacity: .75; } 100% { opacity: 0; transform: translate(-7vh, 3vh); } }
+@media (prefers-reduced-motion: reduce) {
+  .tvRay, .tvGlow i, .tvDust i { animation: none !important; }
+  .tvDust, #tvAir { display: none; }
+}

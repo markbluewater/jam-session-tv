@@ -8,10 +8,12 @@
   const LANES = 7, SPAN = 15, HANDLE = .2, OVERLAP = .060;
   const MAX = 16 << 20, LOOKAHEAD = 7, BLEND = .020;
   const BRIDGE = 2500, MISSES = 3, MOVED = .5, ALONE = 3;
+  const REST = 10000, STRAIN = 20;
   const events = ['loadedmetadata', 'pause', 'playing', 'seeking', 'seeked', 'waiting', 'ended',
     'emptied', 'error', 'ratechange', 'volumechange'];
   function check(ok) { if (!ok) throw Error('TV mixer unavailable'); }
   const level = v => Number.isFinite(v) && v >= 0 && v <= 1.5;
+  const semitones = v => Number.isInteger(v) && Math.abs(v) <= 6;
   function packInfo(p) {
     check(p && typeof p.base === 'string' && p.base.length < 96);
     const u = new URL(p.base);
@@ -74,6 +76,7 @@
       this.read = reader;
       this.pages = new Map();
       this.cuts = 0; this.why = '';
+      this.key = 0; this.keyState = '';
       this.listen = e => this.event(e.type);
       events.forEach(e => video.addEventListener(e, this.listen));
     }
@@ -151,15 +154,71 @@
         this.request(i, true);
       } catch (_) { this.resetGraph(true); }
     }
-    set(levels, master) {
+    // The key is heard within a fraction of a second, without a new source. The first change from the
+    // original key loads the shifter; the song goes on in the original key until it is ready.
+    tune(key) {
+      if (key === this.key) return;
+      this.key = key;
+      clearTimeout(this.idleKey);
+      if (this.tool) {
+        if (key) this.tool.tune(key);
+        // Kept for a moment: people try a key and come back.
+        else this.idleKey = setTimeout(() => this.dropKey(), REST);
+      }
+      this.keyIs(!key ? '' : this.tool ? 'on' : this.slow ? 'slow' : 'loading');
+      if (key && !this.tool && !this.slow) this.openKey();
+    }
+    keyIs(state) {
+      if (state === this.keyState) return;
+      this.keyState = state;
+      this.report(this.state, this.note);
+    }
+    openKey() {
+      if (this.opening) return;
+      const c = this.ctx, turn = this.opening = {};
+      const current = () => this.opening === turn && this.ctx === c;
+      Promise.resolve().then(() => window.JamTvKey ? window.JamTvKey.open(c, this.master, this.light) : null).then(tool => {
+        if (!current() || !this.key) { if (tool) tool.close(); if (current()) this.opening = null; return; }
+        this.opening = null;
+        if (!tool) { this.slow = true; this.keyIs('slow'); return; }
+        this.tool = tool;
+        tool.faders.forEach((f, i) => { f.gain.value = this.levels[i]; });
+        tool.tune(this.key);
+        this.strain = [];
+        this.keyIs('on');
+        this.sync();
+      }).catch(() => {
+        if (!current()) return;
+        // Not loaded this time. The next key tries again; the shown key isn't what is heard.
+        this.opening = null; this.key = 0; this.keyIs('failed');
+      });
+    }
+    dropKey() {
+      clearTimeout(this.idleKey);
+      this.opening = null;
+      if (this.tool) this.tool.close();
+      this.tool = null;
+    }
+    // The sound fell behind again and again while it was shifted: less work, or the original key.
+    strained(now) {
+      this.strain = this.strain.filter(t => now - t < STRAIN).concat(now);
+      if (this.strain.length < 3) return false;
+      if (this.light || this.tool.kind === 'light') this.slow = true;
+      this.light = true;
+      return true;
+    }
+    set(levels, master, key = 0) {
       if (this.disposed || !this.pack || !Array.isArray(levels) || levels.length !== LANES ||
-          !level(master) || !Array.from(levels).every(level)) return false;
+          !level(master) || !Array.from(levels).every(level) || !semitones(key)) return false;
       try {
         this.graph();
         const c = this.ctx, now = c.currentTime;
         this.volume = master * this.pack.gain;
         // The recording takes over at the same loudness when the tracks can't go on.
         this.video.volume = Math.min(1, master);
+        this.levels = Array.from(levels);
+        if (this.tool) this.tool.faders.forEach((f,i) => move(f.gain, levels[i], now));
+        this.tune(key);
         if (this.armed) {
           this.faders.forEach((f,i) => move(f.gain, levels[i], now));
           move(this.master.gain, this.volume, now);
@@ -314,7 +373,18 @@
         this.run.drift = error > .15 ? this.run.drift + 2 : error > .065 ? this.run.drift + 1 : 0;
         if (i >= this.run.next) { this.stop(); this.cut('late'); }
         // Out of step: the same tracks start again at the right place, blended over the old ones.
-        else if (this.run.drift >= 3) old = this.run;
+        else if (this.run.drift >= 3) {
+          old = this.run;
+          if (old.wet && this.strained(now)) {
+            const again = !this.slow;
+            this.stop(); this.dropKey(); this.cut('key');
+            this.keyIs(again ? 'loading' : 'slow');
+            if (again) this.openKey();
+            return;
+          }
+        }
+        // To or from the original key: the shifter's own delay needs another alignment.
+        else if (this.run.wet !== !!(this.key && this.tool)) old = this.run;
       }
       // Never let a frozen video continue its accompaniment indefinitely.
       if (t !== this.last) { this.last = t; this.motion = now; }
@@ -336,21 +406,27 @@
       if (!this.run || old) {
         // The compressor has a 6 ms lookahead. Advance the buffer offset to
         // match the picture when the first sample reaches the TV speakers.
-        const delay = .006 + Math.min(.18, (c.baseLatency || 0) + (c.outputLatency || 0));
-        const start = now + .018, from = t + .018 + delay;
+        const wet = !!(this.key && this.tool), before = !!(old && old.wet), turn = !!old && wet !== before;
+        const shift = wet ? this.tool.latency : 0;
+        const delay = shift + .006 + Math.min(.18, (c.baseLatency || 0) + (c.outputLatency || 0));
+        // The shifter forgets the last sound first, on its own thread.
+        const lead = wet && !before ? .06 : .018;
+        const start = now + lead, from = t + lead + delay;
         if (from + .02 >= p.duration || (upcoming < LOOKAHEAD && i + 1 < p.pages &&
             (upcoming < .25 && !(next && next.buffers) || from >= (i+1)*SPAN))) {
           if (old) return;
           this.status('loading', 'Aligning tracks to video…'); return;
         }
-        const run = this.run = { zero:start-from, next:i+1, delay, sources:new Set(), drift:0,
+        const run = this.run = { zero:start-from, next:i+1, delay, sources:new Set(), drift:0, wet,
           tick:now, advanced:performance.now(), began:now };
-        if (old) { this.fade(old, start); this.cut('drift'); }
+        if (wet && !before) { this.tool.clear(); this.tool.open(start + shift, old ? BLEND : .005); }
+        if (before && !wet) this.tool.shut(start, BLEND);
+        if (old) { this.fade(old, start + (wet && !before ? shift : 0)); if (!turn) this.cut('drift'); }
         else if (!this.ownsMute) {
           // The element's sound goes when the tracks reach the speakers, not before.
           run.mute = setTimeout(() => {
             if (this.run === run) try { this.hush(true); } catch (_) { this.fail('unmuted'); }
-          }, (.018 + delay) * 1000);
+          }, (lead + delay) * 1000);
         }
         this.owns = true;
         this.schedule(run, page, from, !old, old ? BLEND : OVERLAP);
@@ -393,7 +469,7 @@
         const source = c.createBufferSource(), fade = c.createGain();
         source.buffer = page.buffers[i];
         source.connect(fade);
-        fade.connect(this.faders[i]);
+        fade.connect((run.wet ? this.tool.faders : this.faders)[i]);
         if (!first) {
           fade.gain.setValueAtTime(0, when);
           fade.gain.linearRampToValueAtTime(1, when + Math.min(blend, end-from));
@@ -432,6 +508,7 @@
           src.disconnect();
           try { src.stop(); } catch (_) {}
         }
+        if (this.run.wet && this.tool) this.tool.shut(this.ctx.currentTime, .005);
         this.run = null;
         // The run's own mute may not have come yet.
         if (this.owns && !this.ownsMute) this.hush(true);
@@ -446,6 +523,8 @@
       this.last = this.motion = this.pending = this.since = undefined;
       this.unmuted = this.missed = this.again = 0;
       this.stop();
+      this.dropKey();
+      this.key = 0; this.keyState = '';
       this.retain(-2);
       // One sound output for all songs. Only a failed one is replaced.
       if (this.ctx && close) {

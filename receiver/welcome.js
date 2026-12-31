@@ -12,6 +12,15 @@
       this.by=doc.getElementById('wlBy');
       this.timer=0;
       this.fade=0;
+      // The moving light, the glowing lamps and the dust of the Desktop TV screen take the place of the single beam.
+      const air=window.JamAir, plate=this.root&&this.root.querySelector&&this.root.querySelector('.wl-breath'), over=plate&&this.root.querySelector('.wl-air');
+      if (air && plate && over) {
+        const fine=air.canvas();
+        plate.append(air.glow());
+        over.replaceChildren(air.light(),fine,air.dust());
+        // The fine dust is drawn. Not during the short break before a song, while the TV gets the song ready.
+        air.run(fine,()=>this.open&&!this.next,this.root);
+      }
     }
     get next() { return !!this.root && !this.root.hidden && this.root.classList.contains('next'); }
     get open() { return !!this.root && !this.root.hidden && !this.root.classList.contains('closing'); }

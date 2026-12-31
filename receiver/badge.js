@@ -132,7 +132,7 @@
         this.root.classList.remove('leaving');
         this.canvas.width=this.canvas.height=this.wifiCanvas.width=this.wifiCanvas.height=0;
         this.network.textContent='';
-      },350);
+      },520);
     }
   }
   window.JamTvBadge=JamTvBadge;

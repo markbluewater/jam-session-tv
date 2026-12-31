@@ -84,6 +84,7 @@
 @keyframes wlRise { from { opacity:0; transform:translateY(1.4vh) } }
 @keyframes wlJam { from { opacity:0; transform:translateY(2.8vh) } }
 @keyframes wlSession { from { opacity:0; transform:scaleX(1.14) } }
+@keyframes wlSweep { 0% { transform:translateX(-340px) skewX(-14deg) } 33%,100% { transform:translateX(1100px) skewX(-14deg) } }
 @keyframes wlSheen { from { transform:translateX(-340px) skewX(-14deg) } to { transform:translateX(1100px) skewX(-14deg) } }
 @keyframes wlBarsIn { from { transform:scaleY(.15) } }
 @keyframes wlEqA { 0%,100% { transform:scaleY(1) } 30% { transform:scaleY(1.45) } 62% { transform:scaleY(.7) } }
@@ -106,6 +107,8 @@
 #welcome.run .wl-jam { animation:wlJam calc(1.1s*var(--k)) cubic-bezier(.2,.8,.2,1) calc(1.05s*var(--k)) both }
 #welcome.run .wl-session { animation:wlSession calc(1.1s*var(--k)) cubic-bezier(.2,.8,.2,1) calc(1.35s*var(--k)) both }
 #welcome.run .wl-sheen rect { animation:wlSheen calc(1.2s*var(--k)) ease-in-out calc(2s*var(--k)) both }
+/* While the TV waits, a slow light crosses the letters now and then, as on the Desktop TV screen. */
+#welcome.run:not(.next) .wl-sheen rect { animation:wlSheen 1.2s ease-in-out 2s both,wlSweep 13s cubic-bezier(.35,.15,.65,.85) 9s infinite }
 #welcome.run .wl-bars rect:nth-child(1) { animation:wlBarsIn calc(.5s*var(--k)) ease-out calc(1.35s*var(--k)) both,wlEqA 1.7s ease-in-out calc(1.9s*var(--k)) infinite }
 #welcome.run .wl-bars rect:nth-child(2) { animation:wlBarsIn calc(.5s*var(--k)) ease-out calc(1.42s*var(--k)) both,wlEqB 1.3s ease-in-out calc(1.95s*var(--k)) infinite }
 #welcome.run .wl-bars rect:nth-child(3) { animation:wlBarsIn calc(.5s*var(--k)) ease-out calc(1.49s*var(--k)) both,wlEqC 1.9s ease-in-out calc(2s*var(--k)) infinite }
