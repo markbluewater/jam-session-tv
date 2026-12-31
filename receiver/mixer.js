@@ -7,7 +7,7 @@
   'use strict';
   const LANES = 7, SPAN = 15, HANDLE = .2, OVERLAP = .060;
   const MAX = 16 << 20, LOOKAHEAD = 7, BLEND = .020;
-  const BRIDGE = 2500, MISSES = 3;
+  const BRIDGE = 2500, MISSES = 3, MOVED = .5, ALONE = 3;
   const events = ['loadedmetadata', 'pause', 'playing', 'seeking', 'seeked', 'waiting', 'ended',
     'emptied', 'error', 'ratechange', 'volumechange'];
   function check(ok) { if (!ok) throw Error('TV mixer unavailable'); }
@@ -148,7 +148,7 @@
       try {
         this.graph();
         this.retain(i);
-        this.request(i);
+        this.request(i, true);
       } catch (_) { this.resetGraph(true); }
     }
     set(levels, master) {
@@ -158,9 +158,11 @@
         this.graph();
         const c = this.ctx, now = c.currentTime;
         this.volume = master * this.pack.gain;
+        // The recording takes over at the same loudness when the tracks can't go on.
+        this.video.volume = Math.min(1, master);
         if (this.armed) {
           this.faders.forEach((f,i) => move(f.gain, levels[i], now));
-          move(this.master.gain, this.volume * this.video.volume, now);
+          move(this.master.gain, this.volume, now);
           return true;
         }
         // Set the first mix before connecting any sources. A zeroed lead
@@ -168,7 +170,7 @@
         // The graph stays open between songs: drop what the last one scheduled.
         this.faders.forEach((f,i) => { f.gain.cancelScheduledValues(0); f.gain.value = levels[i]; });
         this.master.gain.cancelScheduledValues(0);
-        this.master.gain.value = this.volume * this.video.volume;
+        this.master.gain.value = this.volume;
         this.armed = true;
         this.status('loading','Preparing seven tracks on TV…');
         this.timer = setInterval(() => this.sync(), 50);
@@ -196,17 +198,14 @@
         this.reset(); return;
       }
       if (name === 'waiting' || name === 'seeking' || name === 'pause') {
-        this.hold = true;
+        this.hold = true; this.held = this.video.currentTime;
         if (this.run && name === 'waiting') this.cut('waiting');
         this.stop();
         this.status('saved', 'Live settings will resume with playback.');
         return;
       }
       if (name === 'playing' || name === 'seeked') this.hold = false;
-      if (name === 'volumechange') {
-        if (!this.keepQuiet()) return;
-        move(this.master.gain, this.volume * this.video.volume, this.ctx.currentTime);
-      }
+      if (name === 'volumechange' && !this.keepQuiet()) return;
       this.sync();
     }
     // Something else gave the element its sound back. Both at once would be heard.
@@ -222,11 +221,14 @@
         this.pages.delete(i);
         clearTimeout(entry.timeout);
         entry.abort.abort();
+        entry.bytes = entry.buffers = null;
       }
     }
-    request(i) {
+    // A part is small as it arrives (about 1.7 MB) and 41 MB once decoded. `decoded` asks for the
+    // second step too: only for the part that plays and, shortly before its turn, the next one.
+    request(i, decoded) {
       const old = this.pages.get(i);
-      if (old) return old;
+      if (old) { if (decoded) old.open(); return old; }
       const p = this.pack, ctx = this.ctx;
       const base = Math.max(0, i * SPAN - HANDLE);
       const end = Math.min(p.duration, (i + 1) * SPAN + HANDLE);
@@ -244,15 +246,29 @@
       };
       page.timeout = setTimeout(reject, 12000);
       const signal = page.abort.signal;
+      page.open = () => {
+        page.wanted = true;
+        const bytes = page.bytes;
+        if (!bytes) return;
+        page.bytes = null;
+        page.timeout = setTimeout(reject, 12000);
+        decode(ctx, bytes, end - base, signal).then(buffers => {
+          if (this.pages.get(i) !== page) return;
+          clearTimeout(page.timeout);
+          page.buffers = buffers;
+          this.missed = 0;
+          this.sync();
+        }).catch(reject);
+      };
+      page.wanted = !!decoded;
       Promise.resolve().then(() => {
         check(!signal.aborted);
         return this.read(p.base + i + '.bin', signal);
-      }).then(bytes => decode(ctx, bytes, end - base, signal)).then(buffers => {
+      }).then(bytes => {
         if (this.pages.get(i) !== page) return;
         clearTimeout(page.timeout);
-        page.buffers = buffers;
-        this.missed = 0;
-        this.sync();
+        page.bytes = bytes;
+        if (page.wanted) page.open();
       }).catch(reject);
       return page;
     }
@@ -263,7 +279,7 @@
     follow() {
       const v = this.video, c = this.ctx, p = this.pack, t = v.currentTime;
       if (this.pending !== undefined) {
-        const first = this.pages.get(this.pending) || this.ask(this.pending);
+        const first = this.ask(this.pending, true);
         if (first && first.buffers && c.state === 'running') this.answer(true);
         return;
       }
@@ -272,6 +288,7 @@
         this.fail('length'); return;
       }
       if (c.state !== 'running' && this.run) { this.fail('output'); return; }
+      this.listenIn(v, t);
       if (v.paused || this.hold || v.seeking || v.readyState < 3 || !Number.isFinite(t) ||
           t < 0 || t >= p.duration || (v.muted && !this.ownsMute)) {
         this.stop();
@@ -281,7 +298,7 @@
       if (!this.keepQuiet()) return;
       const i = Math.floor(t / SPAN);
       this.retain(i);
-      const page = this.ask(i) || {};
+      const page = this.ask(i, true) || {};
       const upcoming = (i + 1) * SPAN - t;
       const now = c.currentTime;
       let old = null;
@@ -314,7 +331,8 @@
       }
       this.quiet = 0;
       const early = this.owns && this.run && now - this.run.began > 2;
-      const next = i + 1 < p.pages && (early || upcoming < LOOKAHEAD) ? this.ask(i + 1) : null;
+      const next = i + 1 < p.pages && (early || upcoming < LOOKAHEAD) ?
+        this.ask(i + 1, upcoming < LOOKAHEAD) : null;
       if (!this.run || old) {
         // The compressor has a 6 ms lookahead. Advance the buffer offset to
         // match the picture when the first sample reaches the TV speakers.
@@ -350,9 +368,21 @@
       }
     }
     // A part that isn't asked for yet. Not at once after a failure.
-    ask(i) {
+    ask(i, decoded) {
       if (!this.pages.has(i) && this.again && performance.now() < this.again) return null;
-      return this.request(i);
+      return this.request(i, decoded);
+    }
+    // A moving picture must never stay without sound.
+    listenIn(v, t) {
+      // Some TVs say that the picture waits and never that it goes on. It moves: it goes on.
+      if (this.hold && !v.paused && !v.seeking && Math.abs(t - this.held) > MOVED) this.hold = false;
+      const mute = this.owns && this.ownsMute && !this.run && !v.paused && !v.seeking;
+      if (!mute || this.since === undefined || t < this.since) this.since = mute ? t : undefined;
+      else if (t - this.since > ALONE) {
+        // Nothing got the tracks going: the song's own sound, until they play again.
+        this.since = undefined;
+        this.hush(false); this.cut('silent');
+      }
     }
     schedule(run, page, from, first, blend = OVERLAP) {
       const c = this.ctx, when = run.zero + from;
@@ -376,6 +406,8 @@
         run.sources.add(source);
         source.onended = () => {
           source.disconnect(); fade.disconnect(); run.sources.delete(source);
+          // Let go of the part's 41 MB now, not when the nodes are cleaned up.
+          source.buffer = null;
         };
         source.start(when, from - page.base, end - from);
       }
@@ -401,16 +433,17 @@
           try { src.stop(); } catch (_) {}
         }
         this.run = null;
+        // The run's own mute may not have come yet.
+        if (this.owns && !this.ownsMute) this.hush(true);
       }
       this.quiet = 0;
-      if (this.owns && !this.ownsMute) this.hush(true);
       if (!this.owns) this.hush(false);
     }
     resetGraph(close = false) {
       clearTimeout(this.wake);
       clearInterval(this.timer);
       this.armed = this.hold = this.owns = false;
-      this.last = this.motion = this.pending = undefined;
+      this.last = this.motion = this.pending = this.since = undefined;
       this.unmuted = this.missed = this.again = 0;
       this.stop();
       this.retain(-2);
@@ -430,6 +463,12 @@
       this.resetGraph();
       this.pack = null;
       if (notify) this.status('saved', 'TV is using the saved mix.');
+    }
+    // A song that plays its own sound gets the TV's sound output to itself.
+    release() {
+      this.pack = null;
+      this.resetGraph(true);
+      this.status('saved', 'TV is using the saved mix.');
     }
     dispose() {
       this.disposed = true;

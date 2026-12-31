@@ -6,7 +6,8 @@
   box-shadow:0 1.1vh 3.4vh #000000a6, 0 0 0 .5vh #0f0c0b59;
   animation:badgeIn .55s cubic-bezier(.2,.9,.3,1.15) both, badgeRest 480s steps(1) 60s infinite }
 #partyBadge[hidden] { display:none }
-#partyBadge.leaving { opacity:0; transform:scale(.94); transition:opacity .3s ease, transform .3s ease }
+/* The finished entrance must let go, or it holds the card at full opacity. */
+#partyBadge.leaving { animation:badgeRest 480s steps(1) 60s infinite; opacity:0; transform:scale(.94); transition:opacity .3s ease, transform .3s ease }
 .pb-logo { display:flex; align-items:center; font-size:1.42vh; font-weight:700; letter-spacing:.2em; text-transform:uppercase; color:#efcb8b }
 .pb-logo i { width:7.4vh; height:2.1vh; margin-right:.9vh; background:url(brand/jam.svg) center / contain no-repeat }
 .pb-codes { display:flex; justify-content:center }

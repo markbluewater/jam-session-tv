@@ -41,8 +41,30 @@
     inactive=setTimeout(()=>{
       stop();
       clearTimeout(inactive);
+      memo('idle');
       context.stop();
     },(phone?60:state==='paused'?20:5)*60*1000);
+  }
+  // What this TV was doing, for the phone's TV log: numbers and states only, never a title or an address.
+  // The last note outlives a page that was closed or that broke down, so the next one can tell.
+  const MEMO='jam-tv-last', born=Date.now();
+  let songs=0, before='';
+  try { before=String(localStorage.getItem(MEMO)||''); } catch (_) {}
+  function health(end) {
+    const c=mixer.ctx, m=window.performance&&performance.memory;
+    const n=x=>Number.isFinite(x)?Math.round(x*100)/100:'-';
+    return ['up='+Math.round((Date.now()-born)/1000)+'s','songs='+songs,
+      'state='+(document.body.dataset.playback||'-'),'at='+Math.round(video.currentTime||0),
+      'muted='+(video.muted?1:0),'vol='+n(video.volume),'mixer='+(mixer.state||'-'),
+      'cuts='+(mixer.cuts||0)+(mixer.why?'/'+mixer.why:''),
+      'out='+(c?c.state+'/'+n(c.currentTime)+'/'+n(c.baseLatency)+'/'+n(c.outputLatency)+'/'+c.sampleRate:'none'),
+      'heap='+(m?Math.round(m.usedJSHeapSize/1048576):'-'),'end='+(end||'none')].join(' ');
+  }
+  function memo(end) { try { localStorage.setItem(MEMO,Math.round(Date.now()/1000)+' '+health(end)); } catch (_) {} }
+  // What the page before this one last noted, and how long ago that was when this one started.
+  function past() {
+    const gap=before.indexOf(' '), at=Number(before.slice(0,gap));
+    return gap>0&&at ? Math.max(0,Math.round(born/1000-at))+'s earlier: '+before.slice(gap+1).slice(0,300) : '';
   }
   const mixer=new JamTvMixer(video, () => {
     if (active && !active.changing) report(active);
@@ -55,7 +77,8 @@
   }
   function report(a, override) {
     if (!a.seq) return;
-    send(a,'status',{seq:a.seq,audio:override||mixer.state||'saved',cuts:mixer.cuts||0,why:mixer.why||''});
+    send(a,'status',{seq:a.seq,audio:override||mixer.state||'saved',cuts:mixer.cuts||0,why:mixer.why||'',
+      health:health()});
   }
   function stop() {
     const old=active;active=null;
@@ -130,14 +153,19 @@
     } catch (_) {
       return new caf.messages.ErrorData(caf.messages.ErrorType.LOAD_FAILED);
     }
-    stop();clearTimeout(resting);
+    stop();clearTimeout(resting);songs++;
     const a=active={nonce:data.nonce,owner:'',seq:0,origin:media.origin,abort:new AbortController(),
       scene:{mode:data.mode,title:String(data.title||'').slice(0,300),artist:String(data.artist||'').slice(0,300)}};
     stage.set(a.scene);
     if (welcome) welcome.close();
     if (data.mode==='both'||data.mode==='lyrics') lyrics(a,data.timing);
+    // The mixer's master. It would otherwise stay from the song before. Older phones don't send it.
+    video.volume=isLevel(data.volume)?Math.min(1,data.volume):1;
     const tracks=offered(data,media.origin);
-    if (!tracks || typeof mixer.start!=='function') return request;
+    if (!tracks || typeof mixer.start!=='function') {
+      if (typeof mixer.release==='function') mixer.release();
+      return request;
+    }
     // The song before this one must not go on while the tracks get ready.
     if (!video.paused && video.pause) video.pause();
     let late;
@@ -179,7 +207,7 @@
     try {
       if (!d||d.nonce!==a.nonce||(a.owner&&a.owner!==event.senderId))return;
       if (d.type==='hello') {
-        a.owner=event.senderId;send(a,'ready');
+        a.owner=event.senderId;send(a,'ready',{health:health(),past:past()});
         if (a.failed)send(a,'lyricsFailed');
         return;
       }
@@ -215,6 +243,7 @@
   }
   context.addEventListener(caf.system.EventType.READY,()=>context.addCustomMessageListener(NS,controls));
   playback('idle');
+  setInterval(memo,5000);
   context.start(options);
   rest();
   function draw() {
@@ -227,5 +256,5 @@
   video.addEventListener('waiting',()=>{if(active && !video.paused) playback('idle');});
   video.addEventListener('ended',stop);
   video.addEventListener('error',stop);
-  window.addEventListener('pagehide',()=>{stop();clearTimeout(inactive);clearTimeout(resting);mixer.dispose();});
+  window.addEventListener('pagehide',()=>{memo('closed');stop();clearTimeout(inactive);clearTimeout(resting);mixer.dispose();});
 })();
